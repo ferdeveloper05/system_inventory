@@ -157,9 +157,9 @@ def get_recepciones_reporte(
     )
 
 
-@router.get("/reporte/exportar", summary="Exportar reporte de recepciones (XLSX, CSV o JSON)")
+@router.get("/reporte/exportar", summary="Exportar reporte de recepciones (XLSX, CSV, JSON o PDF)")
 def exportar_recepciones_reporte(
-    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv o json"),
+    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv, json o pdf"),
     fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
     fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
     id_almacen: Optional[int] = Query(None, description="Filtrar por almacén destino"),

@@ -1,4 +1,18 @@
-export type FormatoExportacion = 'xlsx' | 'csv' | 'json';
+export type FormatoExportacion = 'xlsx' | 'csv' | 'json' | 'pdf';
+
+export const parseBlobErrorMessage = async (err: any, fallback: string): Promise<string> => {
+  try {
+    const data = err?.response?.data;
+    if (data instanceof Blob) {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      return parsed.detail || parsed.message || fallback;
+    }
+    return data?.detail || data?.message || err?.message || fallback;
+  } catch {
+    return fallback;
+  }
+};
 
 export const extractFilenameFromDisposition = (
   contentDisposition?: string,
@@ -16,11 +30,12 @@ export const triggerBlobDownload = (blob: Blob, filename: string): void => {
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
+  link.style.display = 'none';
   link.setAttribute('download', filename);
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+  setTimeout(() => window.URL.revokeObjectURL(url), 15000);
 };
 
 export const escapeHtml = (value: unknown): string => {

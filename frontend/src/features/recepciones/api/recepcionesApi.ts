@@ -94,6 +94,7 @@ export const recepcionesApi = {
       response.headers['content-disposition'],
       `reporte_recepciones.${formato}`
     );
-    triggerBlobDownload(new Blob([response.data]), filename);
+    const mimeType = response.headers['content-type'] || undefined;
+    triggerBlobDownload(new Blob([response.data], mimeType ? { type: mimeType } : undefined), filename);
   },
 };

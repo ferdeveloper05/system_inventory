@@ -181,9 +181,9 @@ def get_solicitudes_reporte(
     )
 
 
-@router.get("/reporte/exportar", summary="Exportar reporte de solicitudes y despachos (XLSX, CSV o JSON)")
+@router.get("/reporte/exportar", summary="Exportar reporte de solicitudes y despachos (XLSX, CSV, JSON o PDF)")
 def exportar_solicitudes_reporte(
-    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv o json"),
+    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv, json o pdf"),
     fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
     fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
     estado: Optional[str] = Query(None, description="Filtrar por estado"),

@@ -4,8 +4,7 @@ import { recepcionesApi } from '../api/recepcionesApi';
 import { AlmacenRef, RecepcionReporteParams } from '../types';
 import {
   FormatoExportacion,
-  escapeHtml,
-  openPrintableReportWindow,
+  parseBlobErrorMessage,
 } from '../../../utils/reportExport';
 import {
   X,
@@ -13,7 +12,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileCode2,
-  Printer,
+  Download,
   Calendar,
   RefreshCw,
   CheckCircle2,
@@ -110,165 +109,14 @@ export const ReporteRecepcionesModal: React.FC<ReporteRecepcionesModalProps> = (
     try {
       await recepcionesApi.exportarReporte(formato, queryParams);
     } catch (err: any) {
-      setExportError(
-        err.response?.data?.detail ||
-          `Error al exportar el reporte en formato ${formato.toUpperCase()}.`
+      const msg = await parseBlobErrorMessage(
+        err,
+        `Error al exportar el reporte en formato ${formato.toUpperCase()}.`
       );
+      setExportError(msg);
     } finally {
       setExportingFormat(null);
     }
-  };
-
-  const handlePrintPdf = () => {
-    if (!reporte) return;
-    const { resumen, filtros, por_almacen, por_estado_producto, top_productos, registros } =
-      reporte;
-
-    const almHtml = por_almacen
-      .map(
-        (a) => `
-      <tr>
-        <td>${escapeHtml(a.etiqueta)}</td>
-        <td>${escapeHtml(a.sub_etiqueta || 'GENERAL')}</td>
-        <td class="num">${a.cantidad_registros}</td>
-        <td class="num">${a.total_unidades.toLocaleString('es-ES')}</td>
-        <td class="num">${a.porcentaje_unidades}%</td>
-      </tr>`
-      )
-      .join('');
-
-    const calidadHtml = por_estado_producto
-      .map(
-        (c) => `
-      <tr>
-        <td>${escapeHtml(c.etiqueta)}</td>
-        <td class="num">${c.cantidad_registros}</td>
-        <td class="num">${c.total_unidades.toLocaleString('es-ES')}</td>
-        <td class="num">${c.porcentaje_unidades}%</td>
-      </tr>`
-      )
-      .join('');
-
-    const topProdHtml = top_productos
-      .map(
-        (p, idx) => `
-      <tr>
-        <td class="num">${idx + 1}</td>
-        <td>${escapeHtml(p.codigo)}</td>
-        <td>${escapeHtml(p.nombre)}</td>
-        <td>${escapeHtml(p.categoria)}</td>
-        <td class="num">${p.frecuencia_registros}</td>
-        <td class="num"><strong>${p.cantidad_total.toLocaleString('es-ES')}</strong> ${escapeHtml(
-          p.unidad_medida
-        )}</td>
-        <td class="num">${p.cantidad_secundaria}</td>
-      </tr>`
-      )
-      .join('');
-
-    const rowsHtml = registros
-      .slice(0, 150)
-      .map(
-        (r) => `
-      <tr>
-        <td><strong>${escapeHtml(r.numero_recepcion)}</strong></td>
-        <td>${escapeHtml(new Date(r.fecha_recepcion).toLocaleString('es-ES'))}</td>
-        <td>${escapeHtml(r.almacen_nombre)} (${escapeHtml(r.almacen_tipo)})</td>
-        <td>${escapeHtml(r.empleado_receptor)}</td>
-        <td><span class="badge">${escapeHtml(r.estado)}</span></td>
-        <td class="num">${r.cantidad_items}</td>
-        <td class="num">${r.total_unidades}</td>
-        <td class="num">${r.items_conforme} / ${r.items_observados} obs.</td>
-      </tr>`
-      )
-      .join('');
-
-    const bodyHtml = `
-      <div class="report-header">
-        <div>
-          <h1>Reporte Analítico de Entradas y Recepciones</h1>
-          <div>Sistema de Gestión de Inventarios y Trazabilidad</div>
-        </div>
-        <div class="meta">
-          <div><strong>Generado:</strong> ${escapeHtml(
-            new Date(filtros.generado_en).toLocaleString('es-ES')
-          )}</div>
-          <div><strong>Usuario:</strong> ${escapeHtml(filtros.generado_por)}</div>
-        </div>
-      </div>
-
-      <div class="filters-box">
-        <strong>Parámetros del Estudio:</strong>
-        Período: <strong>${escapeHtml(filtros.fecha_inicio || 'Inicio histórico')}</strong> al <strong>${escapeHtml(
-      filtros.fecha_fin || 'Actualidad'
-    )}</strong> |
-        Estado: <strong>${escapeHtml(filtros.estado || 'Todos')}</strong> |
-        Almacén ID: <strong>${escapeHtml(filtros.id_almacen ?? 'Todos')}</strong>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="label">Total Recepciones</div>
-          <div class="value">${resumen.total_recepciones}</div>
-          <div class="sub">Completadas: ${resumen.total_completadas} | Anuladas: ${resumen.total_anuladas} (${resumen.tasa_anulacion_pct}%)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Unidades Ingresadas</div>
-          <div class="value">${resumen.total_unidades_recibidas.toLocaleString('es-ES')}</div>
-          <div class="sub">Promedio: ${resumen.promedio_unidades_por_recepcion} uds/recepción</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Catálogo Cubierto</div>
-          <div class="value">${resumen.productos_distintos} prod.</div>
-          <div class="sub">${resumen.total_lineas_producto} líneas de detalle registradas</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Almacenes Activos</div>
-          <div class="value">${resumen.almacenes_activos}</div>
-          <div class="sub">Unidades anuladas: ${resumen.total_unidades_anuladas}</div>
-        </div>
-      </div>
-
-      <div class="two-col">
-        <div>
-          <h2>Ingresos por Almacén Destino</h2>
-          <table>
-            <thead>
-              <tr><th>Almacén</th><th>Tipo</th><th class="num">Recep.</th><th class="num">Unidades</th><th class="num">%</th></tr>
-            </thead>
-            <tbody>${almHtml || '<tr><td colspan="5">Sin datos</td></tr>'}</tbody>
-          </table>
-        </div>
-        <div>
-          <h2>Calidad de Mercancía Recibida</h2>
-          <table>
-            <thead>
-              <tr><th>Estado Ítem</th><th class="num">Líneas</th><th class="num">Unidades</th><th class="num">%</th></tr>
-            </thead>
-            <tbody>${calidadHtml || '<tr><td colspan="4">Sin datos</td></tr>'}</tbody>
-          </table>
-        </div>
-      </div>
-
-      <h2>Top Productos Más Ingresados en el Período</h2>
-      <table>
-        <thead>
-          <tr><th class="num">#</th><th>SKU</th><th>Producto</th><th>Categoría</th><th class="num">Frec.</th><th class="num">Total Ingresado</th><th class="num">No Conforme</th></tr>
-        </thead>
-        <tbody>${topProdHtml || '<tr><td colspan="7">Sin datos</td></tr>'}</tbody>
-      </table>
-
-      <div class="page-break"></div>
-      <h2>Detalle Consolidado de Recepciones (${registros.length}${registros.length > 150 ? ' — mostrando primeras 150; use XLSX/CSV para el dataset completo' : ''})</h2>
-      <table>
-        <thead>
-          <tr><th>Nº Recepción</th><th>Fecha</th><th>Almacén</th><th>Receptor</th><th>Estado</th><th class="num">Ítems</th><th class="num">Unidades</th><th class="num">Calidad</th></tr>
-        </thead>
-        <tbody>${rowsHtml || '<tr><td colspan="8">Sin registros</td></tr>'}</tbody>
-      </table>
-    `;
-
-    openPrintableReportWindow('Reporte Analítico de Recepciones', bodyHtml);
   };
 
   const maxMensual = useMemo(() => {
@@ -456,12 +304,16 @@ export const ReporteRecepcionesModal: React.FC<ReporteRecepcionesModalProps> = (
 
             <button
               type="button"
-              disabled={!reporte || isLoading}
-              onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-50 transition-colors"
+              disabled={!!exportingFormat || isLoading}
+              onClick={() => handleExport('pdf')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm disabled:opacity-50 transition-colors"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimir / PDF</span>
+              {exportingFormat === 'pdf' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>Descargar PDF (.pdf)</span>
             </button>
           </div>
         </div>

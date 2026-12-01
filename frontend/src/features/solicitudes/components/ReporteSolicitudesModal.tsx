@@ -4,8 +4,7 @@ import { solicitudesApi } from '../api/solicitudesApi';
 import { AlmacenRef, DepartamentoRef, SolicitudReporteParams } from '../types';
 import {
   FormatoExportacion,
-  escapeHtml,
-  openPrintableReportWindow,
+  parseBlobErrorMessage,
 } from '../../../utils/reportExport';
 import {
   X,
@@ -13,7 +12,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileCode2,
-  Printer,
+  Download,
   Calendar,
   RefreshCw,
   Clock,
@@ -126,192 +125,14 @@ export const ReporteSolicitudesModal: React.FC<ReporteSolicitudesModalProps> = (
     try {
       await solicitudesApi.exportarReporte(formato, queryParams);
     } catch (err: any) {
-      setExportError(
-        err.response?.data?.detail ||
-          `Error al exportar el reporte en formato ${formato.toUpperCase()}.`
+      const msg = await parseBlobErrorMessage(
+        err,
+        `Error al exportar el reporte en formato ${formato.toUpperCase()}.`
       );
+      setExportError(msg);
     } finally {
       setExportingFormat(null);
     }
-  };
-
-  const handlePrintPdf = () => {
-    if (!reporte) return;
-    const {
-      resumen,
-      filtros,
-      por_departamento,
-      por_almacen_despacho,
-      top_productos,
-      registros,
-    } = reporte;
-    const sla = resumen.tiempos_sla;
-
-    const deptoHtml = por_departamento
-      .map(
-        (d) => `
-      <tr>
-        <td>${escapeHtml(d.etiqueta)}</td>
-        <td class="num">${d.cantidad_registros}</td>
-        <td class="num">${d.total_unidades.toLocaleString('es-ES')}</td>
-        <td class="num">${(d.unidades_despachadas ?? 0).toLocaleString('es-ES')}</td>
-        <td class="num">${d.porcentaje_unidades}%</td>
-      </tr>`
-      )
-      .join('');
-
-    const almHtml = por_almacen_despacho
-      .map(
-        (a) => `
-      <tr>
-        <td>${escapeHtml(a.etiqueta)} (${escapeHtml(a.sub_etiqueta || 'GENERAL')})</td>
-        <td class="num">${a.cantidad_registros}</td>
-        <td class="num">${a.total_unidades.toLocaleString('es-ES')}</td>
-        <td class="num">${a.porcentaje_unidades}%</td>
-      </tr>`
-      )
-      .join('');
-
-    const topProdHtml = top_productos
-      .map(
-        (p, idx) => `
-      <tr>
-        <td class="num">${idx + 1}</td>
-        <td>${escapeHtml(p.codigo)}</td>
-        <td>${escapeHtml(p.nombre)}</td>
-        <td>${escapeHtml(p.categoria)}</td>
-        <td class="num">${p.frecuencia_registros}</td>
-        <td class="num">${p.cantidad_total.toLocaleString('es-ES')} ${escapeHtml(p.unidad_medida)}</td>
-        <td class="num"><strong>${p.cantidad_secundaria.toLocaleString('es-ES')}</strong></td>
-      </tr>`
-      )
-      .join('');
-
-    const rowsHtml = registros
-      .slice(0, 150)
-      .map(
-        (r) => `
-      <tr>
-        <td><strong>${escapeHtml(r.numero_solicitud)}</strong></td>
-        <td>${escapeHtml(new Date(r.fecha_solicitud).toLocaleDateString('es-ES'))}</td>
-        <td>${escapeHtml(r.departamento_solicitante)}</td>
-        <td>${escapeHtml(r.solicitante)}</td>
-        <td><span class="badge">${escapeHtml(r.estado)}</span></td>
-        <td class="num">${r.unidades_solicitadas} / ${r.unidades_despachadas} (${r.cumplimiento_pct}%)</td>
-        <td class="num">${formatHours(r.horas_ciclo_total)}</td>
-      </tr>`
-      )
-      .join('');
-
-    const bodyHtml = `
-      <div class="report-header">
-        <div>
-          <h1>Reporte Analítico de Solicitudes, Despacho y SLA</h1>
-          <div>Sistema de Gestión de Inventarios y Trazabilidad</div>
-        </div>
-        <div class="meta">
-          <div><strong>Generado:</strong> ${escapeHtml(
-            new Date(filtros.generado_en).toLocaleString('es-ES')
-          )}</div>
-          <div><strong>Usuario:</strong> ${escapeHtml(filtros.generado_por)}</div>
-        </div>
-      </div>
-
-      <div class="filters-box">
-        <strong>Parámetros del Estudio:</strong>
-        Período: <strong>${escapeHtml(filtros.fecha_inicio || 'Inicio histórico')}</strong> al <strong>${escapeHtml(
-      filtros.fecha_fin || 'Actualidad'
-    )}</strong> |
-        Estado: <strong>${escapeHtml(filtros.estado || 'Todos')}</strong> |
-        Dpto. ID: <strong>${escapeHtml(filtros.id_departamento ?? 'Todos')}</strong> |
-        Almacén ID: <strong>${escapeHtml(filtros.id_almacen ?? 'Todos')}</strong>
-      </div>
-
-      <div class="kpi-grid">
-        <div class="kpi-card">
-          <div class="label">Total Solicitudes</div>
-          <div class="value">${resumen.total_solicitudes}</div>
-          <div class="sub">Cerradas: ${resumen.total_cerradas} (${resumen.tasa_cierre_pct}%) | En curso: ${resumen.total_en_proceso + resumen.total_entrega_en_camino}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Cumplimiento de Entrega</div>
-          <div class="value">${resumen.tasa_cumplimiento_pct}%</div>
-          <div class="sub">${resumen.total_unidades_despachadas.toLocaleString('es-ES')} desp. / ${resumen.total_unidades_solicitadas.toLocaleString('es-ES')} sol.</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Ciclo Promedio Total</div>
-          <div class="value">${formatHours(sla.promedio_horas_ciclo_total)}</div>
-          <div class="sub">Muestra de ${sla.muestras_ciclo_completo} solicitudes cerradas</div>
-        </div>
-        <div class="kpi-card">
-          <div class="label">Cobertura</div>
-          <div class="value">${resumen.departamentos_solicitantes} dptos.</div>
-          <div class="sub">${resumen.productos_distintos} productos distintos solicitados</div>
-        </div>
-      </div>
-
-      <h2>Métricas de Eficiencia Operativa (Tiempos Promedio entre Etapas)</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Creación → Aprob. Director</th>
-            <th>Aprobación → Acept. Infraestructura</th>
-            <th>Aceptación → Despacho Físico</th>
-            <th>Despacho → Cierre / Conformidad</th>
-            <th>Ciclo Total Completo</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>${formatHours(sla.promedio_horas_aprobacion_director)}</strong></td>
-            <td><strong>${formatHours(sla.promedio_horas_aceptacion_infra)}</strong></td>
-            <td><strong>${formatHours(sla.promedio_horas_despacho)}</strong></td>
-            <td><strong>${formatHours(sla.promedio_horas_cierre_entrega)}</strong></td>
-            <td><strong>${formatHours(sla.promedio_horas_ciclo_total)}</strong></td>
-          </tr>
-        </tbody>
-      </table>
-
-      <div class="two-col">
-        <div>
-          <h2>Demanda por Departamento Solicitante</h2>
-          <table>
-            <thead>
-              <tr><th>Departamento</th><th class="num">Solic.</th><th class="num">Solicitadas</th><th class="num">Despachadas</th><th class="num">%</th></tr>
-            </thead>
-            <tbody>${deptoHtml || '<tr><td colspan="5">Sin datos</td></tr>'}</tbody>
-          </table>
-        </div>
-        <div>
-          <h2>Salidas por Almacén de Despacho</h2>
-          <table>
-            <thead>
-              <tr><th>Almacén</th><th class="num">Desp.</th><th class="num">Unidades</th><th class="num">%</th></tr>
-            </thead>
-            <tbody>${almHtml || '<tr><td colspan="4">Sin despachos</td></tr>'}</tbody>
-          </table>
-        </div>
-      </div>
-
-      <h2>Top Productos Más Solicitados</h2>
-      <table>
-        <thead>
-          <tr><th class="num">#</th><th>SKU</th><th>Producto</th><th>Categoría</th><th class="num">Frec.</th><th class="num">Solicitadas</th><th class="num">Despachadas</th></tr>
-        </thead>
-        <tbody>${topProdHtml || '<tr><td colspan="7">Sin datos</td></tr>'}</tbody>
-      </table>
-
-      <div class="page-break"></div>
-      <h2>Trazabilidad de Solicitudes (${registros.length}${registros.length > 150 ? ' — mostrando primeras 150; use XLSX/CSV para el dataset completo' : ''})</h2>
-      <table>
-        <thead>
-          <tr><th>Nº Solicitud</th><th>Fecha</th><th>Departamento</th><th>Solicitante</th><th>Estado</th><th class="num">Sol / Desp (%)</th><th class="num">Ciclo Total</th></tr>
-        </thead>
-        <tbody>${rowsHtml || '<tr><td colspan="7">Sin registros</td></tr>'}</tbody>
-      </table>
-    `;
-
-    openPrintableReportWindow('Reporte Analítico de Solicitudes y Despacho', bodyHtml);
   };
 
   const maxMensual = useMemo(() => {
@@ -521,12 +342,16 @@ export const ReporteSolicitudesModal: React.FC<ReporteSolicitudesModalProps> = (
 
             <button
               type="button"
-              disabled={!reporte || isLoading}
-              onClick={handlePrintPdf}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 disabled:opacity-50 transition-colors"
+              disabled={!!exportingFormat || isLoading}
+              onClick={() => handleExport('pdf')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm disabled:opacity-50 transition-colors"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimir / PDF</span>
+              {exportingFormat === 'pdf' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              <span>Descargar PDF (.pdf)</span>
             </button>
           </div>
         </div>

@@ -31,6 +31,7 @@ from app.services.solicitud_service import (
     user_es_de_infraestructura,
 )
 from app.utils.export_utils import ExcelSheet, build_csv_bytes, build_xlsx_bytes
+from app.utils.pdf_utils import PDFReportBuilder, PdfKpiCard
 
 
 def _parse_date_bounds(
@@ -369,10 +370,10 @@ class ReporteService:
     ) -> Tuple[bytes, str, str]:
         """Retorna (contenido_bytes, media_type, filename)."""
         fmt = (formato or "xlsx").strip().lower()
-        if fmt not in {"xlsx", "csv", "json"}:
+        if fmt not in {"xlsx", "csv", "json", "pdf"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Formato de exportación no soportado. Use: xlsx, csv o json.",
+                detail="Formato de exportación no soportado. Use: xlsx, csv, json o pdf.",
             )
 
         reporte = self.generar_reporte_recepciones(
@@ -395,6 +396,10 @@ class ReporteService:
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M")
         base_name = f"reporte_recepciones_{timestamp}"
+
+        if fmt == "pdf":
+            pdf_bytes = self._build_recepciones_pdf(reporte, recepciones)
+            return pdf_bytes, "application/pdf", f"{base_name}.pdf"
 
         if fmt == "json":
             # Incluir también el desglose plano por ítem para análisis externo
@@ -943,10 +948,10 @@ class ReporteService:
     ) -> Tuple[bytes, str, str]:
         """Retorna (contenido_bytes, media_type, filename)."""
         fmt = (formato or "xlsx").strip().lower()
-        if fmt not in {"xlsx", "csv", "json"}:
+        if fmt not in {"xlsx", "csv", "json", "pdf"}:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Formato de exportación no soportado. Use: xlsx, csv o json.",
+                detail="Formato de exportación no soportado. Use: xlsx, csv, json o pdf.",
             )
 
         reporte = self.generar_reporte_solicitudes(
@@ -972,6 +977,10 @@ class ReporteService:
 
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M")
         base_name = f"reporte_solicitudes_{timestamp}"
+
+        if fmt == "pdf":
+            pdf_bytes = self._build_solicitudes_pdf(reporte, solicitudes)
+            return pdf_bytes, "application/pdf", f"{base_name}.pdf"
 
         if fmt == "json":
             detalle_plano = self._build_solicitudes_detalle_rows(solicitudes)
@@ -1185,6 +1194,272 @@ class ReporteService:
                     ]
                 )
         return rows
+
+    @staticmethod
+    def _fmt_hours_pdf(hours: Optional[float]) -> str:
+        if hours is None:
+            return "N/D"
+        if hours < 1:
+            return f"{round(hours * 60)} min"
+        if hours >= 24:
+            return f"{hours:.1f} h ({hours / 24:.1f} d)"
+        return f"{hours:.1f} h"
+
+    def _build_recepciones_pdf(
+        self,
+        reporte: RecepcionReporteResponse,
+        recepciones: List[Recepciones],
+    ) -> bytes:
+        res = reporte.resumen
+        flt = reporte.filtros
+        pdf = PDFReportBuilder(
+            title="Reporte Analítico de Entradas y Recepciones",
+            subtitle="Sistema de Gestión de Inventarios y Trazabilidad - Estudio Histórico",
+            meta_lines=[
+                f"Generado: {_fmt_dt(flt.generado_en)} UTC",
+                f"Usuario: {flt.generado_por}",
+            ],
+            accent_rgb=(0.04, 0.45, 0.35),
+        )
+        pdf.add_filters_box(
+            f"Parámetros aplicados: Período desde [{flt.fecha_inicio or 'Inicio histórico'}] hasta [{flt.fecha_fin or 'Actualidad'}]  |  "
+            f"Estado: [{flt.estado or 'Todos'}]  |  Almacén ID: [{flt.id_almacen or 'Todos'}]"
+        )
+        pdf.add_kpi_cards([
+            PdfKpiCard(
+                label="Total Recepciones",
+                value=str(res.total_recepciones),
+                subtext=f"Completadas: {res.total_completadas} | Anuladas: {res.total_anuladas} ({res.tasa_anulacion_pct}%)",
+            ),
+            PdfKpiCard(
+                label="Unidades Ingresadas",
+                value=f"{res.total_unidades_recibidas:,}".replace(",", "."),
+                subtext=f"Promedio: {res.promedio_unidades_por_recepcion} uds/recepción",
+            ),
+            PdfKpiCard(
+                label="Catálogo Cubierto",
+                value=f"{res.productos_distintos} prod.",
+                subtext=f"{res.total_lineas_producto} líneas de detalle",
+            ),
+            PdfKpiCard(
+                label="Almacenes Activos",
+                value=str(res.almacenes_activos),
+                subtext=f"Unidades anuladas: {res.total_unidades_anuladas}",
+            ),
+        ])
+
+        pdf.add_section_title("1. Distribución de Ingresos por Almacén Destino")
+        pdf.add_table(
+            headers=["Almacén", "Tipo", "Recepciones", "Unidades", "% Participación"],
+            rows=[
+                [g.etiqueta, g.sub_etiqueta or "GENERAL", g.cantidad_registros, g.total_unidades, f"{g.porcentaje_unidades}%"]
+                for g in reporte.por_almacen
+            ],
+            col_ratios=[3.2, 1.4, 1.0, 1.1, 1.2],
+            alignments=["L", "L", "R", "R", "R"],
+        )
+
+        pdf.add_section_title("2. Calidad e Inspección de Insumos y Evolución Mensual")
+        pdf.add_table(
+            headers=["Estado del Producto", "Líneas Evaluadas", "Unidades", "% del Total"],
+            rows=[
+                [c.etiqueta, c.cantidad_registros, c.total_unidades, f"{c.porcentaje_unidades}%"]
+                for c in reporte.por_estado_producto
+            ],
+            col_ratios=[2.8, 1.3, 1.3, 1.2],
+            alignments=["L", "R", "R", "R"],
+        )
+
+        if reporte.serie_mensual:
+            pdf.add_table(
+                headers=["Período (Año-Mes)", "Recepciones", "Unidades Válidas", "Anuladas", "Uds. Anuladas"],
+                rows=[
+                    [s.periodo, s.cantidad_registros, s.total_unidades, s.registros_secundarios, s.unidades_secundarias]
+                    for s in reporte.serie_mensual
+                ],
+                col_ratios=[1.8, 1.2, 1.5, 1.1, 1.2],
+                alignments=["L", "R", "R", "R", "R"],
+            )
+
+        pdf.add_section_title("3. Top Productos con Mayor Volumen de Ingreso")
+        pdf.add_table(
+            headers=["SKU", "Producto", "Categoría", "Recepciones", "Cantidad Total", "Unidad", "No Conforme"],
+            rows=[
+                [p.codigo, p.nombre, p.categoria, p.frecuencia_registros, p.cantidad_total, p.unidad_medida, p.cantidad_secundaria]
+                for p in reporte.top_productos
+            ],
+            col_ratios=[1.3, 2.8, 1.6, 1.0, 1.1, 0.9, 1.0],
+            alignments=["L", "L", "L", "R", "R", "L", "R"],
+        )
+
+        pdf.add_section_title(f"4. Registro Detallado de Recepciones ({len(reporte.registros)} registros)")
+        pdf.add_table(
+            headers=["Nº Recepción", "Fecha", "Almacén", "Receptor", "Estado", "Ítems", "Unidades", "Observaciones"],
+            rows=[
+                [
+                    r.numero_recepcion,
+                    _fmt_dt(r.fecha_recepcion)[:16],
+                    f"{r.almacen_nombre} ({r.almacen_tipo})",
+                    r.empleado_receptor,
+                    r.estado,
+                    r.cantidad_items,
+                    r.total_unidades,
+                    r.observaciones or "-",
+                ]
+                for r in reporte.registros
+            ],
+            col_ratios=[1.3, 1.3, 2.0, 1.6, 1.0, 0.6, 0.8, 2.2],
+            alignments=["L", "L", "L", "L", "C", "R", "R", "L"],
+            font_size=7.4,
+        )
+
+        detalle_rows = self._build_recepciones_detalle_rows(recepciones)
+        pdf.add_section_title(f"5. Desglose por Producto Ingresado ({len(detalle_rows)} líneas)")
+        pdf.add_table(
+            headers=["Nº Recepción", "Fecha", "Almacén", "SKU", "Producto", "Cantidad", "Estado Ítem"],
+            rows=[
+                [row[1], str(row[2])[:16], row[5], row[9], row[10], f"{row[13]} {row[12]}", row[14]]
+                for row in detalle_rows
+            ],
+            col_ratios=[1.3, 1.3, 1.8, 1.1, 2.6, 1.1, 1.1],
+            alignments=["L", "L", "L", "L", "L", "R", "C"],
+            font_size=7.3,
+        )
+        return pdf.build()
+
+    def _build_solicitudes_pdf(
+        self,
+        reporte: SolicitudReporteResponse,
+        solicitudes: List[Solicitudes],
+    ) -> bytes:
+        res = reporte.resumen
+        sla = res.tiempos_sla
+        flt = reporte.filtros
+        pdf = PDFReportBuilder(
+            title="Reporte Analítico de Solicitudes, Despacho y SLA",
+            subtitle="Sistema de Gestión de Inventarios y Trazabilidad - Estudio Operativo",
+            meta_lines=[
+                f"Generado: {_fmt_dt(flt.generado_en)} UTC",
+                f"Usuario: {flt.generado_por}",
+            ],
+            accent_rgb=(0.12, 0.25, 0.58),
+        )
+        pdf.add_filters_box(
+            f"Parámetros aplicados: Período desde [{flt.fecha_inicio or 'Inicio histórico'}] hasta [{flt.fecha_fin or 'Actualidad'}]  |  "
+            f"Estado: [{flt.estado or 'Todos'}]  |  Dpto. ID: [{flt.id_departamento or 'Todos'}]  |  Almacén ID: [{flt.id_almacen or 'Todos'}]"
+        )
+        pdf.add_kpi_cards([
+            PdfKpiCard(
+                label="Total Solicitudes",
+                value=str(res.total_solicitudes),
+                subtext=f"Cerradas: {res.total_cerradas} ({res.tasa_cierre_pct}%) | En curso: {res.total_en_proceso + res.total_entrega_en_camino}",
+            ),
+            PdfKpiCard(
+                label="Cumplimiento Entrega",
+                value=f"{res.tasa_cumplimiento_pct}%",
+                subtext=f"{res.total_unidades_despachadas} despachadas / {res.total_unidades_solicitadas} solicitadas",
+            ),
+            PdfKpiCard(
+                label="Ciclo Promedio Total",
+                value=self._fmt_hours_pdf(sla.promedio_horas_ciclo_total),
+                subtext=f"Muestra: {sla.muestras_ciclo_completo} casos cerrados",
+            ),
+            PdfKpiCard(
+                label="Cobertura y Catálogo",
+                value=f"{res.departamentos_solicitantes} dptos.",
+                subtext=f"{res.productos_distintos} productos distintos",
+            ),
+        ])
+
+        pdf.add_section_title("1. Eficiencia Operativa: Tiempos Promedio entre Etapas (SLA)")
+        pdf.add_table(
+            headers=[
+                "Creación -> Aprob. Director",
+                "Aprobación -> Acept. Infraestructura",
+                "Aceptación -> Despacho Físico",
+                "Despacho -> Cierre / Conformidad",
+                "Ciclo Total Completo",
+            ],
+            rows=[
+                [
+                    self._fmt_hours_pdf(sla.promedio_horas_aprobacion_director),
+                    self._fmt_hours_pdf(sla.promedio_horas_aceptacion_infra),
+                    self._fmt_hours_pdf(sla.promedio_horas_despacho),
+                    self._fmt_hours_pdf(sla.promedio_horas_cierre_entrega),
+                    self._fmt_hours_pdf(sla.promedio_horas_ciclo_total),
+                ]
+            ],
+            col_ratios=[1.0, 1.1, 1.0, 1.0, 1.0],
+            alignments=["C", "C", "C", "C", "C"],
+        )
+
+        pdf.add_section_title("2. Demanda por Departamento Solicitante y Salidas por Almacén")
+        pdf.add_table(
+            headers=["Departamento Solicitante", "Solicitudes", "Uds. Solicitadas", "Uds. Despachadas", "% Demanda"],
+            rows=[
+                [d.etiqueta, d.cantidad_registros, d.total_unidades, d.unidades_despachadas or 0, f"{d.porcentaje_unidades}%"]
+                for d in reporte.por_departamento
+            ],
+            col_ratios=[3.0, 1.0, 1.2, 1.2, 1.1],
+            alignments=["L", "R", "R", "R", "R"],
+        )
+
+        if reporte.por_almacen_despacho:
+            pdf.add_table(
+                headers=["Almacén de Despacho", "Tipo", "Despachos", "Uds. Despachadas", "% Salidas"],
+                rows=[
+                    [a.etiqueta, a.sub_etiqueta or "GENERAL", a.cantidad_registros, a.total_unidades, f"{a.porcentaje_unidades}%"]
+                    for a in reporte.por_almacen_despacho
+                ],
+                col_ratios=[3.0, 1.3, 1.0, 1.2, 1.1],
+                alignments=["L", "L", "R", "R", "R"],
+            )
+
+        pdf.add_section_title("3. Top Productos con Mayor Demanda")
+        pdf.add_table(
+            headers=["SKU", "Producto", "Categoría", "Frecuencia", "Solicitadas", "Despachadas", "Unidad"],
+            rows=[
+                [p.codigo, p.nombre, p.categoria, p.frecuencia_registros, p.cantidad_total, p.cantidad_secundaria, p.unidad_medida]
+                for p in reporte.top_productos
+            ],
+            col_ratios=[1.3, 2.8, 1.6, 1.0, 1.1, 1.1, 0.9],
+            alignments=["L", "L", "L", "R", "R", "R", "L"],
+        )
+
+        pdf.add_section_title(f"4. Trazabilidad Consolidada de Solicitudes ({len(reporte.registros)} registros)")
+        pdf.add_table(
+            headers=["Nº Solicitud", "Fecha", "Departamento", "Solicitante", "Estado", "Sol / Desp", "Cumpl.", "Ciclo Total"],
+            rows=[
+                [
+                    r.numero_solicitud,
+                    _fmt_dt(r.fecha_solicitud)[:16],
+                    r.departamento_solicitante,
+                    r.solicitante,
+                    r.estado,
+                    f"{r.unidades_solicitadas} / {r.unidades_despachadas}",
+                    f"{r.cumplimiento_pct}%",
+                    self._fmt_hours_pdf(r.horas_ciclo_total),
+                ]
+                for r in reporte.registros
+            ],
+            col_ratios=[1.3, 1.3, 2.0, 1.7, 1.2, 1.0, 0.8, 1.0],
+            alignments=["L", "L", "L", "L", "C", "R", "R", "R"],
+            font_size=7.4,
+        )
+
+        detalle_rows = self._build_solicitudes_detalle_rows(solicitudes)
+        pdf.add_section_title(f"5. Desglose de Ítems Solicitados y Despachados ({len(detalle_rows)} líneas)")
+        pdf.add_table(
+            headers=["Nº Solicitud", "Departamento", "SKU", "Producto", "Sol.", "Desp.", "Cumpl.", "Almacén Despacho"],
+            rows=[
+                [row[1], row[5], row[8], row[9], row[12], row[13], f"{row[14]}%", row[16]]
+                for row in detalle_rows
+            ],
+            col_ratios=[1.2, 1.6, 1.0, 2.5, 0.6, 0.6, 0.8, 1.9],
+            alignments=["L", "L", "L", "L", "R", "R", "R", "L"],
+            font_size=7.2,
+        )
+        return pdf.build()
 
 
 reporte_service = ReporteService()
