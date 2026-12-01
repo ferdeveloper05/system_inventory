@@ -166,3 +166,113 @@ export interface SolicitudFilterParams {
   skip?: number;
   limit?: number;
 }
+
+export interface SolicitudReporteParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  estado?: string;
+  id_departamento?: number;
+  id_almacen?: number;
+  search?: string;
+}
+
+export interface SolicitudReporteFiltros {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  estado?: string;
+  id_almacen?: number;
+  id_departamento?: number;
+  search?: string;
+  generado_en: string;
+  generado_por: string;
+}
+
+export interface SolicitudReporteTiemposSLA {
+  promedio_horas_aprobacion_director?: number | null;
+  promedio_horas_aceptacion_infra?: number | null;
+  promedio_horas_despacho?: number | null;
+  promedio_horas_cierre_entrega?: number | null;
+  promedio_horas_ciclo_total?: number | null;
+  muestras_ciclo_completo: number;
+}
+
+export interface SolicitudReporteResumen {
+  total_solicitudes: number;
+  total_abiertas: number;
+  total_pendientes_director: number;
+  total_en_proceso: number;
+  total_entrega_en_camino: number;
+  total_cerradas: number;
+  tasa_cierre_pct: number;
+  total_unidades_solicitadas: number;
+  total_unidades_despachadas: number;
+  tasa_cumplimiento_pct: number;
+  departamentos_solicitantes: number;
+  productos_distintos: number;
+  tiempos_sla: SolicitudReporteTiemposSLA;
+}
+
+export interface SolicitudDistribucionItem {
+  clave: string;
+  etiqueta: string;
+  sub_etiqueta?: string;
+  cantidad_registros: number;
+  total_unidades: number;
+  porcentaje_unidades: number;
+  unidades_despachadas?: number | null;
+}
+
+export interface SolicitudSerieMensualItem {
+  periodo: string;
+  cantidad_registros: number;
+  total_unidades: number;
+  registros_secundarios: number;
+  unidades_secundarias: number;
+}
+
+export interface SolicitudTopProductoItem {
+  id_producto: number;
+  codigo: string;
+  nombre: string;
+  categoria: string;
+  unidad_medida: string;
+  frecuencia_registros: number;
+  cantidad_total: number;
+  cantidad_secundaria: number;
+}
+
+export interface SolicitudReporteFila {
+  id: number;
+  numero_solicitud: string;
+  fecha_solicitud: string;
+  departamento_solicitante: string;
+  solicitante: string;
+  cargo_solicitante: string;
+  estado: string;
+  aprobada_por_director: boolean;
+  director_aprueba?: string;
+  director_infraestructura?: string;
+  usuario_despacha?: string;
+  usuario_recibe?: string;
+  fecha_aprobacion_director?: string;
+  fecha_aceptacion_infraestructura?: string;
+  fecha_despacho?: string;
+  fecha_cierre?: string;
+  horas_ciclo_total?: number | null;
+  cantidad_items: number;
+  unidades_solicitadas: number;
+  unidades_despachadas: number;
+  cumplimiento_pct: number;
+  motivo_justificacion?: string;
+}
+
+export interface SolicitudReporteResponse {
+  filtros: SolicitudReporteFiltros;
+  resumen: SolicitudReporteResumen;
+  por_estado: SolicitudDistribucionItem[];
+  por_departamento: SolicitudDistribucionItem[];
+  por_almacen_despacho: SolicitudDistribucionItem[];
+  serie_mensual: SolicitudSerieMensualItem[];
+  top_productos: SolicitudTopProductoItem[];
+  registros: SolicitudReporteFila[];
+}

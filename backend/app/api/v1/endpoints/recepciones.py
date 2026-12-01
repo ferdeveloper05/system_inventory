@@ -1,6 +1,8 @@
+import io
 from datetime import datetime, timezone
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -16,7 +18,9 @@ from app.schemas.recepciones import (
     RecepcionAnular,
     RecepcionStats,
 )
+from app.schemas.reportes import RecepcionReporteResponse
 from app.services.recepcion_service import recepcion_service
+from app.services.reporte_service import reporte_service
 
 router = APIRouter()
 
@@ -125,6 +129,66 @@ def get_recepciones_stats(
         total_completadas=total_completadas,
         total_anuladas=total_anuladas,
         recepciones_hoy=recepciones_hoy,
+    )
+
+
+@router.get("/reporte", response_model=RecepcionReporteResponse, summary="Generar reporte analítico de recepciones")
+def get_recepciones_reporte(
+    fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
+    fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
+    id_almacen: Optional[int] = Query(None, description="Filtrar por almacén destino"),
+    estado: Optional[str] = Query(None, description="Filtrar por estado (COMPLETADA, ANULADA, BORRADOR)"),
+    search: Optional[str] = Query(None, description="Búsqueda por número o notas"),
+    db: Session = Depends(get_db),
+    current_user: Usuarios = Depends(get_current_user)
+):
+    """
+    Genera estadísticas agregadas, series temporales mensuales, desglose por almacén,
+    calidad de insumos y ranking de productos para estudios futuros.
+    """
+    return reporte_service.generar_reporte_recepciones(
+        db=db,
+        current_user=current_user,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        id_almacen=id_almacen,
+        estado=estado,
+        search=search,
+    )
+
+
+@router.get("/reporte/exportar", summary="Exportar reporte de recepciones (XLSX, CSV o JSON)")
+def exportar_recepciones_reporte(
+    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv o json"),
+    fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
+    fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
+    id_almacen: Optional[int] = Query(None, description="Filtrar por almacén destino"),
+    estado: Optional[str] = Query(None, description="Filtrar por estado (COMPLETADA, ANULADA, BORRADOR)"),
+    search: Optional[str] = Query(None, description="Búsqueda por número o notas"),
+    db: Session = Depends(get_db),
+    current_user: Usuarios = Depends(get_current_user)
+):
+    """
+    Descarga un archivo analítico estructurado en Excel (.xlsx multi-hoja), CSV (UTF-8 BOM)
+    o JSON completo con los datos de recepciones filtrados para estudios externos.
+    """
+    content, media_type, filename = reporte_service.exportar_recepciones(
+        db=db,
+        current_user=current_user,
+        formato=formato,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        id_almacen=id_almacen,
+        estado=estado,
+        search=search,
+    )
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        },
     )
 
 

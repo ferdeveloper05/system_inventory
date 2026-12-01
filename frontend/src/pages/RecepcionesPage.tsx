@@ -9,12 +9,15 @@ import { RecepcionDetailModal } from '../features/recepciones/components/Recepci
 import { AnularRecepcionModal } from '../features/recepciones/components/AnularRecepcionModal';
 import { EditRecepcionModal } from '../features/recepciones/components/EditRecepcionModal';
 import { DeleteRecepcionModal } from '../features/recepciones/components/DeleteRecepcionModal';
+import { ReporteRecepcionesModal } from '../features/recepciones/components/ReporteRecepcionesModal';
+import { BarChart3 } from 'lucide-react';
 
 export const RecepcionesPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Estados de modales
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [selectedRecepcion, setSelectedRecepcion] = useState<Recepcion | null>(null);
   const [anularTarget, setAnularTarget] = useState<Recepcion | null>(null);
   const [editTarget, setEditTarget] = useState<Recepcion | null>(null);
@@ -29,7 +32,7 @@ export const RecepcionesPage: React.FC = () => {
   const [selectedAlmacen, setSelectedAlmacen] = useState('ALL');
   const [selectedEstado, setSelectedEstado] = useState('ALL');
 
-  const { stats, isLoadingStats, anularRecepcion, isAnulando } = useRecepciones();
+  const { stats, almacenes, isLoadingStats, anularRecepcion, isAnulando } = useRecepciones();
 
   // Detectar parámetros de URL al montar
   useEffect(() => {
@@ -90,6 +93,13 @@ export const RecepcionesPage: React.FC = () => {
             Gestión y registro de aprovisionamiento, inspección de insumos e incremento de inventario en infraestructura.
           </p>
         </div>
+        <button
+          onClick={() => setIsReportOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 rounded-xl shadow-sm transition-colors shrink-0"
+        >
+          <BarChart3 className="w-4 h-4 text-emerald-600" />
+          <span>Generar Reporte / Estudios</span>
+        </button>
       </div>
 
       {/* Métricas KPI */}
@@ -162,6 +172,15 @@ export const RecepcionesPage: React.FC = () => {
         recepcion={deleteTarget}
         isOpen={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
+      />
+
+      {/* Modal: Centro de Reportes Analíticos y Exportación */}
+      <ReporteRecepcionesModal
+        isOpen={isReportOpen}
+        onClose={() => setIsReportOpen(false)}
+        almacenes={almacenes}
+        initialAlmacen={selectedAlmacen}
+        initialEstado={selectedEstado}
       />
     </div>
   );

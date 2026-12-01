@@ -1,10 +1,17 @@
 import apiClient from '../../../api/client';
 import {
+  extractFilenameFromDisposition,
+  FormatoExportacion,
+  triggerBlobDownload,
+} from '../../../utils/reportExport';
+import {
   Recepcion,
   RecepcionCreatePayload,
   RecepcionUpdatePayload,
   RecepcionStats,
   RecepcionFilterParams,
+  RecepcionReporteParams,
+  RecepcionReporteResponse,
   AlmacenRef,
   EmpleadoRef,
   ProductoSimple,
@@ -65,5 +72,28 @@ export const recepcionesApi = {
   getEmpleados: async (): Promise<EmpleadoRef[]> => {
     const response = await apiClient.get<EmpleadoRef[]>('/usuarios/empleados');
     return response.data;
+  },
+
+  // Reportes Analíticos y Exportación
+  getReporte: async (params?: RecepcionReporteParams): Promise<RecepcionReporteResponse> => {
+    const response = await apiClient.get<RecepcionReporteResponse>('/recepciones/reporte', {
+      params,
+    });
+    return response.data;
+  },
+
+  exportarReporte: async (
+    formato: FormatoExportacion,
+    params?: RecepcionReporteParams
+  ): Promise<void> => {
+    const response = await apiClient.get('/recepciones/reporte/exportar', {
+      params: { ...params, formato },
+      responseType: 'blob',
+    });
+    const filename = extractFilenameFromDisposition(
+      response.headers['content-disposition'],
+      `reporte_recepciones.${formato}`
+    );
+    triggerBlobDownload(new Blob([response.data]), filename);
   },
 };

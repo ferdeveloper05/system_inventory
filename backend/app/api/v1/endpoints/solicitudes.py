@@ -1,3 +1,4 @@
+import io
 import json
 from typing import List, Optional
 from fastapi import (
@@ -10,6 +11,7 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.responses import StreamingResponse
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
@@ -17,6 +19,7 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.models.acceso import Usuarios
 from app.models.solicitudes import Solicitudes
+from app.schemas.reportes import SolicitudReporteResponse
 from app.schemas.solicitudes import (
     DetalleSolicitudDespachoItem,
     SolicitudCreate,
@@ -25,6 +28,7 @@ from app.schemas.solicitudes import (
     SolicitudResponse,
     SolicitudStats,
 )
+from app.services.reporte_service import reporte_service
 from app.services.solicitud_service import (
     solicitud_service,
     check_es_administrador,
@@ -143,6 +147,75 @@ def upload_evidencia(
         "url": url,
         "filename": file.filename,
     }
+
+
+# ============================================================================
+# 2B. REPORTES ANALÍTICOS Y EXPORTACIÓN PARA ESTUDIOS FUTUROS
+# ============================================================================
+
+@router.get("/reporte", response_model=SolicitudReporteResponse, summary="Generar reporte analítico de solicitudes y SLA")
+def get_solicitudes_reporte(
+    fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
+    fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
+    estado: Optional[str] = Query(None, description="Filtrar por estado (Abierto, En Proceso, Entrega en Camino, Cerrado)"),
+    id_departamento: Optional[int] = Query(None, description="Filtrar por departamento solicitante"),
+    id_almacen: Optional[int] = Query(None, description="Filtrar por almacén de despacho"),
+    search: Optional[str] = Query(None, description="Búsqueda por número o justificación"),
+    db: Session = Depends(get_db),
+    current_user: Usuarios = Depends(get_current_user)
+):
+    """
+    Genera métricas analíticas completas, tiempos promedio de ciclo (SLA por etapa),
+    demanda por departamento, salidas por almacén y ranking de productos solicitados,
+    respetando la matriz de visibilidad por Rol y Departamento.
+    """
+    return reporte_service.generar_reporte_solicitudes(
+        db=db,
+        current_user=current_user,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        estado=estado,
+        id_departamento=id_departamento,
+        id_almacen=id_almacen,
+        search=search,
+    )
+
+
+@router.get("/reporte/exportar", summary="Exportar reporte de solicitudes y despachos (XLSX, CSV o JSON)")
+def exportar_solicitudes_reporte(
+    formato: str = Query("xlsx", description="Formato de salida: xlsx, csv o json"),
+    fecha_inicio: Optional[str] = Query(None, description="Fecha inicial (YYYY-MM-DD)"),
+    fecha_fin: Optional[str] = Query(None, description="Fecha final (YYYY-MM-DD)"),
+    estado: Optional[str] = Query(None, description="Filtrar por estado"),
+    id_departamento: Optional[int] = Query(None, description="Filtrar por departamento solicitante"),
+    id_almacen: Optional[int] = Query(None, description="Filtrar por almacén de despacho"),
+    search: Optional[str] = Query(None, description="Búsqueda por número o justificación"),
+    db: Session = Depends(get_db),
+    current_user: Usuarios = Depends(get_current_user)
+):
+    """
+    Descarga un archivo analítico estructurado en Excel (.xlsx multi-hoja), CSV (UTF-8 BOM)
+    o JSON completo con trazabilidad y tiempos SLA para estudios externos.
+    """
+    content, media_type, filename = reporte_service.exportar_solicitudes(
+        db=db,
+        current_user=current_user,
+        formato=formato,
+        fecha_inicio=fecha_inicio,
+        fecha_fin=fecha_fin,
+        estado=estado,
+        id_departamento=id_departamento,
+        id_almacen=id_almacen,
+        search=search,
+    )
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        },
+    )
 
 
 # ============================================================================

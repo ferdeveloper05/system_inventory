@@ -1,9 +1,16 @@
 import apiClient from '../../../api/client';
 import {
+  extractFilenameFromDisposition,
+  FormatoExportacion,
+  triggerBlobDownload,
+} from '../../../utils/reportExport';
+import {
   Solicitud,
   SolicitudCreatePayload,
   SolicitudStats,
   SolicitudFilterParams,
+  SolicitudReporteParams,
+  SolicitudReporteResponse,
   SolicitudDespachoFormData,
   SolicitudCierreFormData,
   ProductoSimple,
@@ -119,5 +126,28 @@ export const solicitudesApi = {
   getDepartamentos: async (): Promise<DepartamentoRef[]> => {
     const response = await apiClient.get<DepartamentoRef[]>('/usuarios/departamentos');
     return response.data;
+  },
+
+  // Reportes Analíticos y Exportación
+  getReporte: async (params?: SolicitudReporteParams): Promise<SolicitudReporteResponse> => {
+    const response = await apiClient.get<SolicitudReporteResponse>('/solicitudes/reporte', {
+      params,
+    });
+    return response.data;
+  },
+
+  exportarReporte: async (
+    formato: FormatoExportacion,
+    params?: SolicitudReporteParams
+  ): Promise<void> => {
+    const response = await apiClient.get('/solicitudes/reporte/exportar', {
+      params: { ...params, formato },
+      responseType: 'blob',
+    });
+    const filename = extractFilenameFromDisposition(
+      response.headers['content-disposition'],
+      `reporte_solicitudes.${formato}`
+    );
+    triggerBlobDownload(new Blob([response.data]), filename);
   },
 };

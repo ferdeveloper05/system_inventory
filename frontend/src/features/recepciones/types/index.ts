@@ -108,3 +108,89 @@ export interface RecepcionFilterParams {
   skip?: number;
   limit?: number;
 }
+
+export interface ReporteFiltrosAplicados {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  estado?: string;
+  id_almacen?: number;
+  search?: string;
+  generado_en: string;
+  generado_por: string;
+}
+
+export interface SerieMensualItem {
+  periodo: string;
+  cantidad_registros: number;
+  total_unidades: number;
+  registros_secundarios: number;
+  unidades_secundarias: number;
+}
+
+export interface DistribucionGrupoItem {
+  clave: string;
+  etiqueta: string;
+  sub_etiqueta?: string;
+  cantidad_registros: number;
+  total_unidades: number;
+  porcentaje_unidades: number;
+}
+
+export interface TopProductoReporteItem {
+  id_producto: number;
+  codigo: string;
+  nombre: string;
+  categoria: string;
+  unidad_medida: string;
+  frecuencia_registros: number;
+  cantidad_total: number;
+  cantidad_secundaria: number;
+}
+
+export interface RecepcionReporteResumen {
+  total_recepciones: number;
+  total_completadas: number;
+  total_anuladas: number;
+  total_borradores: number;
+  tasa_anulacion_pct: number;
+  total_lineas_producto: number;
+  total_unidades_recibidas: number;
+  total_unidades_anuladas: number;
+  promedio_unidades_por_recepcion: number;
+  productos_distintos: number;
+  almacenes_activos: number;
+}
+
+export interface RecepcionReporteFila {
+  id: number;
+  numero_recepcion: string;
+  fecha_recepcion: string;
+  estado: string;
+  almacen_nombre: string;
+  almacen_tipo: string;
+  empleado_receptor: string;
+  departamento_receptor: string;
+  cantidad_items: number;
+  total_unidades: number;
+  items_conforme: number;
+  items_observados: number;
+  observaciones?: string;
+}
+
+export interface RecepcionReporteResponse {
+  filtros: ReporteFiltrosAplicados;
+  resumen: RecepcionReporteResumen;
+  por_estado_producto: DistribucionGrupoItem[];
+  por_almacen: DistribucionGrupoItem[];
+  serie_mensual: SerieMensualItem[];
+  top_productos: TopProductoReporteItem[];
+  registros: RecepcionReporteFila[];
+}
+
+export interface RecepcionReporteParams {
+  fecha_inicio?: string;
+  fecha_fin?: string;
+  id_almacen?: number;
+  estado?: string;
+  search?: string;
+}

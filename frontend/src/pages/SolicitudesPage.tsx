@@ -7,6 +7,7 @@ import { CreateSolicitudModal } from '../features/solicitudes/components/CreateS
 import { SolicitudDetailModal } from '../features/solicitudes/components/SolicitudDetailModal';
 import { DespachoModal } from '../features/solicitudes/components/DespachoModal';
 import { ConformidadModal } from '../features/solicitudes/components/ConformidadModal';
+import { ReporteSolicitudesModal } from '../features/solicitudes/components/ReporteSolicitudesModal';
 import {
   useAuthStore,
   isUserAdmin,
@@ -23,6 +24,7 @@ import {
   AlertCircle,
   Truck,
   RotateCw,
+  BarChart3,
 } from 'lucide-react';
 
 export const SolicitudesPage: React.FC = () => {
@@ -39,6 +41,7 @@ export const SolicitudesPage: React.FC = () => {
 
   // Modales
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const [selectedSolicitud, setSelectedSolicitud] = useState<Solicitud | null>(null);
   const [despachoTarget, setDespachoTarget] = useState<Solicitud | null>(null);
   const [conformidadTarget, setConformidadTarget] = useState<Solicitud | null>(null);
@@ -48,6 +51,7 @@ export const SolicitudesPage: React.FC = () => {
     solicitudes,
     stats,
     departamentos,
+    almacenes,
     isLoading,
     isLoadingStats,
     refetch,
@@ -126,7 +130,7 @@ export const SolicitudesPage: React.FC = () => {
   // Etiqueta de contexto de rol para el usuario
   const renderUserRoleBanner = () => {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-xs bg-white/80 backdrop-blur-xs px-3.5 py-1.5 rounded-xl border border-slate-200/90 shadow-2xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs bg-white/80 backdrop-blur-sm px-3.5 py-1.5 rounded-xl border border-slate-200/90 shadow-sm">
         <div className="flex items-center gap-1.5 font-semibold text-slate-700">
           <User className="w-3.5 h-3.5 text-blue-600" />
           <span>{user?.nombre_completo || user?.username}</span>
@@ -174,8 +178,17 @@ export const SolicitudesPage: React.FC = () => {
           </p>
         </div>
 
-        {/* Banner de contexto del usuario */}
-        {renderUserRoleBanner()}
+        {/* Acciones de cabecera y contexto del usuario */}
+        <div className="flex flex-col sm:flex-row lg:flex-col items-start sm:items-center lg:items-end gap-2.5">
+          {renderUserRoleBanner()}
+          <button
+            onClick={() => setIsReportOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-indigo-800 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 rounded-xl shadow-sm transition-colors shrink-0"
+          >
+            <BarChart3 className="w-4 h-4 text-indigo-600" />
+            <span>Generar Reporte / Estudios</span>
+          </button>
+        </div>
       </div>
 
       {/* Tarjetas de Métricas KPI */}
@@ -251,6 +264,16 @@ export const SolicitudesPage: React.FC = () => {
           refetch();
           setConformidadTarget(null);
         }}
+      />
+
+      {/* Modal: Centro de Reportes Analíticos y SLA */}
+      <ReporteSolicitudesModal
+        isOpen={isReportOpen}
+        onClose={() => setIsReportOpen(false)}
+        departamentos={departamentos}
+        almacenes={almacenes}
+        initialEstado={selectedEstado}
+        initialDepartamento={selectedDepartamento}
       />
     </div>
   );
